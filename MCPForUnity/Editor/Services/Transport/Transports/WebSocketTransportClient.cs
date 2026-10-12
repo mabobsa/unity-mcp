@@ -67,6 +67,7 @@ namespace MCPForUnity.Editor.Services.Transport.Transports
         }
 
         public bool IsConnected => _isConnected;
+        internal bool IsReconnecting => Volatile.Read(ref _isReconnectingFlag) != 0;
         public string TransportName => TransportDisplayName;
         public TransportState State => _state;
 
@@ -759,7 +760,7 @@ namespace MCPForUnity.Editor.Services.Transport.Transports
             }
 
             _isConnected = false;
-            _state = _state.WithError(reason ?? "Connection closed");
+            _state = TransportState.Disconnected(TransportDisplayName, reason ?? "Connection closed");
             McpLog.Warn($"[WebSocket] Connection closed: {reason}");
 
             await StopConnectionLoopsAsync(awaitTasks: false).ConfigureAwait(false);

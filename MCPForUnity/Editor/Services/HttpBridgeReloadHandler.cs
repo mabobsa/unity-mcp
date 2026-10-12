@@ -71,7 +71,7 @@ namespace MCPForUnity.Editor.Services
 
         internal static void OnBeforeAssemblyReloadCore(TransportManager transport)
         {
-            if (transport.IsRunning(TransportMode.Http))
+            if (transport.IsRunning(TransportMode.Http) || HttpConnectionRecoveryHandler.ConnectionRequested)
             {
                 SessionState.SetBool(ResumeSessionKey, true);
 

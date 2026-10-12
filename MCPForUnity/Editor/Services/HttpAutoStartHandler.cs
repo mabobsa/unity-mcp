@@ -158,6 +158,12 @@ namespace MCPForUnity.Editor.Services
             {
                 if (!EditorConfigurationCache.Instance.UseHttpTransport) return true;
 
+                if (Uri.TryCreate(HttpEndpointUtility.GetLocalBaseUrl(), UriKind.Absolute, out var localUri)
+                    && !HttpEndpointUtility.IsRemoteScope()
+                    && LocalHttpServerWatchdog.IsPaused(localUri.Port)) return true;
+
+                HttpConnectionRecoveryHandler.RequestConnection();
+
                 // Don't auto-start if bridge is already running.
                 if (MCPServiceLocator.TransportManager.IsRunning(TransportMode.Http)) return true;
 
@@ -295,6 +301,7 @@ namespace MCPForUnity.Editor.Services
             while (true)
             {
                 // Abort if user changed settings while we were waiting.
+                if (!HttpConnectionRecoveryHandler.ConnectionRequested) return;
                 if (!EditorPrefs.GetBool(EditorPrefKeys.AutoStartOnLoad, false)) return;
                 if (!EditorConfigurationCache.Instance.UseHttpTransport) return;
                 if (MCPServiceLocator.TransportManager.IsRunning(TransportMode.Http)) return;

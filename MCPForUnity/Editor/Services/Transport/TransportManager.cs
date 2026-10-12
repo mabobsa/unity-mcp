@@ -46,6 +46,7 @@ namespace MCPForUnity.Editor.Services.Transport
 
         public Task<bool> StartAsync(TransportMode mode)
         {
+            if (mode == TransportMode.Http) HttpConnectionRecoveryHandler.RequestConnection();
             // Editor-main-thread only (no locking needed). Coalesce concurrent starts for the
             // same mode: manual Connect, reload-resume, and auto-start can otherwise race, and
             // WebSocketTransportClient.StartAsync tears down a live connection first — two
@@ -72,6 +73,12 @@ namespace MCPForUnity.Editor.Services.Transport
             IMcpTransportClient client = GetOrCreateClient(mode);
 
             bool started = await client.StartAsync();
+            if (mode == TransportMode.Http && !HttpConnectionRecoveryHandler.ConnectionRequested)
+            {
+                await client.StopAsync();
+                UpdateState(mode, TransportState.Disconnected(client.TransportName));
+                return false;
+            }
             if (!started)
             {
                 try
@@ -92,6 +99,7 @@ namespace MCPForUnity.Editor.Services.Transport
 
         public async Task StopAsync(TransportMode? mode = null)
         {
+            if (mode == null || mode == TransportMode.Http) HttpConnectionRecoveryHandler.CancelConnection();
             async Task StopClient(IMcpTransportClient client, TransportMode clientMode)
             {
                 if (client == null) return;
@@ -135,7 +143,7 @@ namespace MCPForUnity.Editor.Services.Transport
         {
             return mode switch
             {
-                TransportMode.Http => _httpState,
+                TransportMode.Http => _httpClient?.State ?? _httpState,
                 TransportMode.Stdio => ReconciledStdioState(),
                 _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unsupported transport mode"),
             };
@@ -166,6 +174,12 @@ namespace MCPForUnity.Editor.Services.Transport
         }
 
         public bool IsRunning(TransportMode mode) => GetState(mode).IsConnected;
+
+        internal bool IsStarting(TransportMode mode)
+        {
+            var task = mode == TransportMode.Http ? _httpStartTask : _stdioStartTask;
+            return task != null && !task.IsCompleted;
+        }
 
         /// <summary>
         /// Synchronous teardown for shutdown/reload hooks where async awaits are not possible.
