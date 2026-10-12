@@ -29,6 +29,7 @@ coverage.xml
 
 # Virtual environments
 .venv
+.venv-runtime/
 
 # Environment files (API keys)
 .env

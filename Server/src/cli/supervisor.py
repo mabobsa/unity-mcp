@@ -75,13 +75,17 @@ def port_is_open(host: str, port: int) -> bool:
 
 class Supervisor:
     def __init__(self, url: str, state_dir: Path | None = None, *,
-                 failure_threshold: int = 3, startup_timeout: float = 30):
+                 failure_threshold: int = 3, startup_timeout: float = 30,
+                 server_python: Path | None = None):
         self.host, self.port = parse_endpoint(url)
         self.url = url.rstrip("/")
         self.state_dir = state_dir or Path.home() / ".unity-mcp" / "watchdog" / f"http-{self.port}"
         self.state_dir.mkdir(parents=True, exist_ok=True)
         self.failure_threshold = failure_threshold
         self.startup_timeout = startup_timeout
+        self.server_python = server_python.resolve() if server_python else None
+        if self.server_python is not None and not self.server_python.is_file():
+            raise ValueError("Server interpreter does not exist")
         self.child: subprocess.Popen | None = None
         self.child_log = None
         self.failures = 0
@@ -107,14 +111,17 @@ class Supervisor:
 
     def launch(self, now: float):
         self.stop_owned_child()
-        python = Path(sys.executable)
+        python = self.server_python or Path(sys.executable)
         if os.name == "nt" and python.name.lower() == "pythonw.exe":
             python = python.with_name("python.exe")
         log_path = self.state_dir / "server.log"
         if log_path.exists() and log_path.stat().st_size > 20 * 1024 * 1024:
             log_path.replace(self.state_dir / f"server-{time.time_ns()}.log")
         self.child_log = log_path.open("ab", buffering=0)
-        command = [str(python), "-m", "main", "--transport", "http", "--http-url", self.url,
+        # A prepared runtime contains a regular wheel. Isolation prevents the
+        # watchdog's cwd/PYTHONPATH from replacing that validated server code.
+        command = [str(python), *(["-I"] if self.server_python else []),
+                   "-m", "main", "--transport", "http", "--http-url", self.url,
                    "--project-scoped-tools", "--pidfile", str(self.state_dir / "server.pid"),
                    "--unity-instance-token", uuid.uuid4().hex]
         env = os.environ.copy()
@@ -178,12 +185,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check-interval", type=float, default=5)
     parser.add_argument("--failure-threshold", type=int, default=3)
     parser.add_argument("--startup-timeout", type=float, default=30)
+    parser.add_argument("--server-python", type=Path,
+                        help="Prepared server interpreter; no fallback to the watchdog runtime")
     args = parser.parse_args(argv)
     if args.check_interval <= 0 or args.failure_threshold <= 0 or args.startup_timeout <= 0:
         parser.error("Intervals and failure threshold must be positive")
     try:
         supervisor = Supervisor(args.http_url, args.state_dir,
-            failure_threshold=args.failure_threshold, startup_timeout=args.startup_timeout)
+            failure_threshold=args.failure_threshold, startup_timeout=args.startup_timeout,
+            server_python=args.server_python)
     except ValueError as exc:
         parser.error(str(exc))
     try:
