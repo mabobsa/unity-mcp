@@ -68,6 +68,7 @@ namespace MCPForUnity.Editor.Services.Transport.Transports
         }
 
         public bool IsConnected => _isConnected;
+        internal bool IsReconnecting => Volatile.Read(ref _isReconnectingFlag) != 0;
         public string TransportName => TransportDisplayName;
         public TransportState State => _state;
 
@@ -112,6 +113,8 @@ namespace MCPForUnity.Editor.Services.Transport.Transports
                 }
             }
 
+            // Recovery repeats a failed start, so its failures are retries too. Read this before awaiting.
+            bool isRetry = HttpConnectionRecoveryHandler.IsRecovering;
             await StopAsync();
 
             _lifecycleCts = new CancellationTokenSource();
@@ -120,7 +123,7 @@ namespace MCPForUnity.Editor.Services.Transport.Transports
             _localOrigin = HttpEndpointUtility.IsRemoteScope() ? null : HttpEndpointUtility.GetLocalOrigin(baseUrl);
             _sessionId = null;
 
-            if (!await EstablishConnectionAsync(_lifecycleCts.Token))
+            if (!await EstablishConnectionAsync(_lifecycleCts.Token, isRetry))
             {
                 await StopAsync();
                 return false;
@@ -777,7 +780,7 @@ namespace MCPForUnity.Editor.Services.Transport.Transports
             }
 
             _isConnected = false;
-            _state = _state.WithError(reason ?? "Connection closed");
+            _state = TransportState.Disconnected(TransportDisplayName, reason ?? "Connection closed");
             McpLog.Warn($"[WebSocket] Connection closed: {reason}");
 
             await StopConnectionLoopsAsync(awaitTasks: false).ConfigureAwait(false);

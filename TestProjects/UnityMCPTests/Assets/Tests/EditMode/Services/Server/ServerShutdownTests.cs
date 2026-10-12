@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading.Tasks;
 using MCPForUnity.Editor.Constants;
 using MCPForUnity.Editor.Services;
@@ -34,6 +35,7 @@ namespace MCPForUnityTests.Editor.Services.Server
         {
             Restore(EditorPrefKeys.HttpBaseUrl, savedUrl);
             Restore(EditorPrefKeys.LastLocalHttpServerOrigin, savedOrigin);
+            LocalHttpServerWatchdog.SetPaused(59997, false);
         }
 
         static void Restore(string key, string value)
@@ -53,6 +55,49 @@ namespace MCPForUnityTests.Editor.Services.Server
             Assert.AreEqual(verified, McpConnectionSection.StopHttpServerAsync(custom, bridge).GetAwaiter().GetResult());
             Assert.IsTrue(called, "The derived server's interface implementation must handle Stop");
             Assert.AreEqual(disconnect, bridge.Stopped);
+        }
+
+        [TestCase(true, true)]
+        [TestCase(false, false)]
+        public void StopButtonEndsADisconnectedSessionThatIsStillReconnecting(bool requested, bool disconnect)
+        {
+            bool saved = HttpConnectionRecoveryHandler.ConnectionRequested;
+            var bridge = new Bridge { Mode = TransportMode.Http, Running = false };
+            var custom = new ButtonServer(fixture) { Stop = () => true };
+            try
+            {
+                SessionState.SetBool(HttpConnectionRecoveryHandler.ConnectionRequestedKey, requested);
+                Assert.IsTrue(McpConnectionSection.StopHttpServerAsync(custom, bridge).GetAwaiter().GetResult());
+                Assert.AreEqual(disconnect, bridge.Stopped);
+            }
+            finally { SessionState.SetBool(HttpConnectionRecoveryHandler.ConnectionRequestedKey, saved); }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void SupervisedServerIsPausedInsteadOfTerminated(bool synchronous)
+        {
+            string directory = LocalHttpServerWatchdog.GetStateDirectory(59997);
+            Directory.CreateDirectory(directory);
+            using (File.Open(Path.Combine(directory, "watchdog.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.IsTrue(synchronous ? service.StopLocalHttpServer()
+                    : service.StopLocalHttpServerAsync().GetAwaiter().GetResult());
+            }
+            Assert.IsTrue(LocalHttpServerWatchdog.IsPaused(59997));
+            Assert.IsFalse(service.Requested);
+            Assert.Zero(fixture.Terminations);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void OnlyAConfirmedStopPausesLaterAutoStarts(bool confirmed)
+        {
+            service.Result = confirmed ? ServerManagementService.ShutdownResult.Accepted
+                : ServerManagementService.ShutdownResult.Refused;
+            service.OnRequest = () => fixture.Alive = false;
+            Assert.AreEqual(confirmed, service.StopLocalHttpServerAsync().GetAwaiter().GetResult());
+            Assert.AreEqual(confirmed, LocalHttpServerWatchdog.IsPaused(59997));
         }
 
         [Test]
@@ -95,8 +140,8 @@ namespace MCPForUnityTests.Editor.Services.Server
         private sealed class Bridge : BridgeControlService, IBridgeControlService
         {
             internal TransportMode Mode;
-            internal bool Stopped;
-            bool IBridgeControlService.IsRunning => true;
+            internal bool Stopped, Running = true;
+            bool IBridgeControlService.IsRunning => Running;
             TransportMode? IBridgeControlService.ActiveMode => Mode;
             Task IBridgeControlService.StopAsync() { Stopped = true; return Task.CompletedTask; }
         }

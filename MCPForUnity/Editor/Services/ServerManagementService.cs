@@ -206,6 +206,16 @@ namespace MCPForUnity.Editor.Services
         /// </summary>
         public bool StartLocalHttpServer(bool quiet = false)
         {
+            // An explicit start resumes a paused watchdog. While it runs it owns every launch,
+            // so editors starting at the same time only wait for its server.
+            string requestedUrl = HttpEndpointUtility.GetLocalBaseUrl();
+            if (HttpEndpointUtility.IsHttpLocalUrlAllowedForLaunch(requestedUrl, out _)
+                && Uri.TryCreate(requestedUrl, UriKind.Absolute, out var requestedUri))
+            {
+                LocalHttpServerWatchdog.SetPaused(requestedUri.Port, false);
+                if (LocalHttpServerWatchdog.IsRunning(requestedUri.Port)) return true;
+            }
+
             /// Clean stale Python build artifacts when using a local dev server path
             AssetPathUtility.CleanLocalServerBuildArtifacts();
 
@@ -350,6 +360,18 @@ namespace MCPForUnity.Editor.Services
         {
             var origin = HttpEndpointUtility.GetLocalOrigin(HttpEndpointUtility.GetLocalBaseUrl());
             if (origin == null) return false;
+            if (!LocalHttpServerWatchdog.TryPauseRunning(origin.Port))
+            {
+                if (!StopUnsupervisedServer(origin)) return false;
+                LocalHttpServerWatchdog.SetPaused(origin.Port, true);
+            }
+
+            HttpConnectionRecoveryHandler.CancelConnection();
+            return true;
+        }
+
+        private bool StopUnsupervisedServer(Uri origin)
+        {
             if (CanStopManualServer(out var stale))
                 return StopUntrackedServerAsync(origin, stale, synchronous: true).GetAwaiter().GetResult();
             if (!TryVerifyLaunch(origin, out var launch) || !TerminateProcess(launch.pid)
@@ -364,6 +386,15 @@ namespace MCPForUnity.Editor.Services
         {
             var origin = HttpEndpointUtility.GetLocalOrigin(HttpEndpointUtility.GetLocalBaseUrl());
             if (origin == null) return false;
+            // The watchdog holds its server's process handle and stops it on its next tick.
+            if (LocalHttpServerWatchdog.TryPauseRunning(origin.Port)) return true;
+            if (!await StopUnsupervisedServerAsync(origin)) return false;
+            LocalHttpServerWatchdog.SetPaused(origin.Port, true);
+            return true;
+        }
+
+        private async Task<bool> StopUnsupervisedServerAsync(Uri origin)
+        {
             if (CanStopManualServer(out var stale))
                 return await StopUntrackedServerAsync(origin, stale);
             if (!TryVerifyLaunch(origin, out var launch)) return false;

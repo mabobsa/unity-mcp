@@ -158,6 +158,13 @@ namespace MCPForUnity.Editor.Services
             {
                 if (!EditorConfigurationCache.Instance.UseHttpTransport) return true;
 
+                // An explicit Stop Server also holds for editors opened afterwards.
+                if (!HttpEndpointUtility.IsRemoteScope()
+                    && Uri.TryCreate(HttpEndpointUtility.GetLocalBaseUrl(), UriKind.Absolute, out var localUri)
+                    && LocalHttpServerWatchdog.IsPaused(localUri.Port)) return true;
+
+                HttpConnectionRecoveryHandler.RequestConnection();
+
                 // Don't auto-start if bridge is already running.
                 if (MCPServiceLocator.TransportManager.IsRunning(TransportMode.Http)) return true;
 

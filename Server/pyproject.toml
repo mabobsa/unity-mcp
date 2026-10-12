@@ -56,6 +56,7 @@ Changelog = "https://github.com/CoplayDev/unity-mcp/releases"
 [project.scripts]
 mcp-for-unity = "main:main"
 unity-mcp = "cli.main:main"
+unity-mcp-watchdog = "cli.supervisor:main"
 
 [build-system]
 requires = ["setuptools>=64.0.0", "wheel"]

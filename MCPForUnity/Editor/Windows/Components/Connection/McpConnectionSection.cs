@@ -203,6 +203,7 @@ namespace MCPForUnity.Editor.Windows.Components.Connection
                 try { EditorPrefs.DeleteKey(EditorPrefKeys.ResumeStdioAfterReload); } catch { }
                 HttpBridgeReloadHandler.CancelPendingResume();
                 HttpAutoStartHandler.CancelPendingReconnect();
+                HttpConnectionRecoveryHandler.CancelConnection();
 
                 if (useHttp)
                 {
@@ -389,7 +390,8 @@ namespace MCPForUnity.Editor.Windows.Components.Connection
             // Detect orphaned session: if HTTP Local session thinks it's running but the server is gone,
             // automatically end the session to keep UI in sync with reality.
             bool editorBusy = EditorApplication.isCompiling || EditorApplication.isUpdating;
-            if (ShouldEndOrphanedSession(showLocalServerControls, isRunning, connectionToggleInProgress,
+            bool connectionRequested = !stdioSelected && HttpConnectionRecoveryHandler.ConnectionRequested;
+            if (!connectionRequested && ShouldEndOrphanedSession(showLocalServerControls, isRunning, connectionToggleInProgress,
                     editorBusy, consecutiveServerDownPolls))
             {
                 _ = EndOrphanedSessionAsync();
@@ -402,7 +404,7 @@ namespace MCPForUnity.Editor.Windows.Components.Connection
             // We use lastLocalServerRunning which was just refreshed by UpdateStartHttpButtonState() above.
             if (connectionToggleButton != null)
             {
-                bool showSessionToggle = !showLocalServerControls || lastLocalServerRunning;
+                bool showSessionToggle = !showLocalServerControls || lastLocalServerRunning || connectionRequested;
                 connectionToggleButton.style.display = showSessionToggle ? DisplayStyle.Flex : DisplayStyle.None;
             }
 
@@ -432,7 +434,15 @@ namespace MCPForUnity.Editor.Windows.Components.Connection
                 bool isStdioResuming = stdioSelected
                     && EditorPrefs.GetBool(EditorPrefKeys.ResumeStdioAfterReload, false);
 
-                if (isStdioResuming)
+                if (connectionRequested)
+                {
+                    connectionStatusLabel.text = "Reconnecting...";
+                    statusIndicator.RemoveFromClassList("connected");
+                    statusIndicator.RemoveFromClassList("disconnected");
+                    connectionToggleButton.text = "Disconnect";
+                    connectionToggleButton.SetEnabled(true);
+                }
+                else if (isStdioResuming)
                 {
                     connectionStatusLabel.text = "Resuming...";
                     // Keep the indicator in a neutral/transitional state
@@ -746,13 +756,16 @@ namespace MCPForUnity.Editor.Windows.Components.Connection
         {
             // A refused stop must not disconnect a healthy bridge. The user can also
             // switch transports or start another session while the original PID exits.
-            var session = MCPServiceLocator.TransportManager.GetState(TransportMode.Http);
+            // The live state changes as soon as the server closes the socket, so compare requests.
+            int session = HttpConnectionRecoveryHandler.SessionRequest;
             // Derived services can reimplement the synchronous interface method.
             bool stopped = server.GetType() == typeof(ServerManagementService)
                 ? await ((ServerManagementService)server).StopLocalHttpServerAsync()
                 : server.StopLocalHttpServer();
-            if (stopped && bridgeService.ActiveMode == TransportMode.Http && bridgeService.IsRunning
-                && ReferenceEquals(session, MCPServiceLocator.TransportManager.GetState(TransportMode.Http)))
+            // Also stop a disconnected session, or it would keep reconnecting to the stopped server.
+            if (stopped && bridgeService.ActiveMode == TransportMode.Http
+                && (bridgeService.IsRunning || HttpConnectionRecoveryHandler.ConnectionRequested)
+                && session == HttpConnectionRecoveryHandler.SessionRequest)
                 await bridgeService.StopAsync();
             return stopped;
         }
@@ -931,7 +944,8 @@ namespace MCPForUnity.Editor.Windows.Components.Connection
                 bool httpRemoteForLog = transportDropdown != null
                     && (TransportProtocol)transportDropdown.value == TransportProtocol.HTTPRemote;
 
-                if (bridgeService.IsRunning)
+                if (bridgeService.IsRunning || (EditorConfigurationCache.Instance.UseHttpTransport
+                    && HttpConnectionRecoveryHandler.ConnectionRequested))
                 {
                     // Clear any resume flags when user manually ends the session to prevent
                     // getting stuck in "Resuming..." state (the flag may have been set by a
