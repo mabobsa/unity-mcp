@@ -32,10 +32,10 @@ $mcpListeners = @(Get-NetTCPConnection -LocalPort $mcpEndpoint.Port -State Liste
 if ($mcpListeners.Count -gt 1) { throw '같은 포트의 운영 프로세스를 확정할 수 없습니다.' }
 if ($mcpListeners.Count -eq 1) {
     $mcpLiveProcess = Get-CimInstance Win32_Process -Filter "ProcessId = $($mcpListeners[0])"
-    if ($mcpLiveProcess.CommandLine -notmatch '^"([^"\r\n]+python\.exe)"') {
+    if ($mcpLiveProcess.CommandLine -notmatch '^(?:"([^"\r\n]+python\.exe)"|([^\s"\r\n]+python\.exe))(?:\s|$)') {
         throw '운영 서버 인터프리터를 확인할 수 없습니다.'
     }
-    $mcpLivePython = $Matches[1]
+    $mcpLivePython = if ($Matches[1]) { $Matches[1] } else { $Matches[2] }
     & $mcpLivePython -I (Join-Path $PSScriptRoot 'runtime_snapshot.py') verify --snapshot $mcpRuntimeSnapshot
     if ($LASTEXITCODE -ne 0) { throw '사전 준비 이후 운영 버전이 바뀌었습니다. 실행 환경을 다시 검증하세요.' }
 }
@@ -52,14 +52,14 @@ if ($mcpExisting -and ($mcpExisting.Actions.Count -ne 1 -or
     $mcpExisting.Actions.Arguments -notin @($mcpLegacyArguments, $mcpArguments))) {
     throw '동일한 이름의 다른 작업이 있습니다. 해당 작업을 덮어쓰지 않습니다.'
 }
-if ($mcpExisting -and $mcpExisting.State -eq 'Running') {
-    throw '실행 중인 감시 작업의 설정은 교체하지 않습니다.'
-}
 if ($ValidateOnly) {
     [pscustomobject]@{TaskName = $TaskName; WatchdogPython = $mcpPython;
         ServerPython = $mcpRuntimePython; Arguments = $mcpArguments;
         CurrentState = $mcpExisting.State; Validated = $true; WillActivate = $false}
     return
+}
+if ($mcpExisting -and $mcpExisting.State -eq 'Running') {
+    throw '실행 중인 감시 작업의 설정은 교체하지 않습니다.'
 }
 $mcpAction = New-ScheduledTaskAction -Execute $mcpPython -Argument $mcpArguments -WorkingDirectory $mcpServerRoot
 $mcpTrigger = New-ScheduledTaskTrigger -AtLogOn -User $mcpAccount
