@@ -113,3 +113,26 @@ def test_launch_redirects_stdin_and_owns_child(monkeypatch, tmp_path):
     finally:
         child.poll.return_value = 0
         instance.stop_owned_child()
+
+
+def test_prepared_runtime_is_used_and_isolated_from_watchdog(monkeypatch, tmp_path):
+    runtime_python = tmp_path / "prepared" / "python.exe"
+    runtime_python.parent.mkdir()
+    runtime_python.touch()
+    child = Mock(pid=123)
+    popen = Mock(return_value=child)
+    monkeypatch.setattr(module.subprocess, "Popen", popen)
+    instance = module.Supervisor("http://127.0.0.1:8080", tmp_path,
+                                 server_python=runtime_python)
+    instance.launch(10)
+    try:
+        assert popen.call_args.args[0][:4] == [str(runtime_python.resolve()), "-I", "-m", "main"]
+    finally:
+        child.poll.return_value = 0
+        instance.stop_owned_child()
+
+
+def test_missing_prepared_runtime_fails_without_fallback(tmp_path):
+    with pytest.raises(ValueError, match="interpreter does not exist"):
+        module.Supervisor("http://127.0.0.1:8080", tmp_path,
+                          server_python=tmp_path / "missing.exe")
