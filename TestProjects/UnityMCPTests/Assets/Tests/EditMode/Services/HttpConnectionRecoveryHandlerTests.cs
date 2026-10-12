@@ -2,6 +2,9 @@ using NUnit.Framework;
 using MCPForUnity.Editor.Services;
 using MCPForUnity.Editor.Services.Transport;
 using UnityEditor;
+using System.Reflection;
+using System.Threading;
+using MCPForUnity.Editor.Services.Transport.Transports;
 
 namespace MCPForUnityTests.Editor.Services
 {
@@ -99,6 +102,37 @@ namespace MCPForUnityTests.Editor.Services
             client.StopAsync().GetAwaiter().GetResult();
             Assert.IsFalse(manager.IsRunning(TransportMode.Http));
             Assert.IsTrue(HttpConnectionRecoveryHandler.ConnectionRequested);
+        }
+
+        [Test]
+        public void ServerStopDuringNativeReconnect_CancelsDisconnectedSocketLifecycle()
+        {
+            var socket = new WebSocketTransportClient();
+            var lifecycle = new CancellationTokenSource();
+            var token = lifecycle.Token;
+            var manager = new TransportManager();
+            var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            typeof(WebSocketTransportClient).GetField("_lifecycleCts", flags).SetValue(socket, lifecycle);
+            typeof(WebSocketTransportClient).GetField("_isReconnectingFlag", flags).SetValue(socket, 1);
+            typeof(TransportManager).GetField("_httpClient", flags).SetValue(manager, socket);
+            HttpConnectionRecoveryHandler.RequestConnection();
+            SessionState.SetBool(HttpBridgeReloadHandler.ResumeSessionKey, true);
+            SessionState.SetBool(HttpAutoStartHandler.ConnectPendingKey, true);
+            try
+            {
+                Assert.IsFalse(manager.IsRunning(TransportMode.Http));
+                Assert.IsTrue(socket.IsReconnecting);
+                manager.ForceStop(TransportMode.Http, cancelConnectionIntent: true);
+                Assert.IsTrue(token.IsCancellationRequested);
+                Assert.IsFalse(socket.IsReconnecting);
+                Assert.IsFalse(HttpConnectionRecoveryHandler.ConnectionRequested);
+                Assert.IsFalse(SessionState.GetBool(HttpBridgeReloadHandler.ResumeSessionKey, false));
+                Assert.IsFalse(SessionState.GetBool(HttpAutoStartHandler.ConnectPendingKey, false));
+            }
+            finally
+            {
+                socket.Dispose();
+            }
         }
     }
 }

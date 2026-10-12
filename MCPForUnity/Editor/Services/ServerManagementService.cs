@@ -366,7 +366,7 @@ namespace MCPForUnity.Editor.Services
                 LocalHttpServerWatchdog.SetPaused(origin.Port, true);
             }
 
-            HttpConnectionRecoveryHandler.CancelConnection();
+            MCPServiceLocator.TransportManager.ForceStop(Transport.TransportMode.Http, cancelConnectionIntent: true);
             return true;
         }
 
