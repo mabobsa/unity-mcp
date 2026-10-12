@@ -396,7 +396,7 @@ namespace MCPForUnity.Editor.Services
         /// </summary>
         public bool StopLocalHttpServer()
         {
-            HttpConnectionRecoveryHandler.CancelConnection();
+            MCPServiceLocator.TransportManager.ForceStop(Transport.TransportMode.Http, cancelConnectionIntent: true);
             bool supervised = false;
             if (Uri.TryCreate(HttpEndpointUtility.GetLocalBaseUrl(), UriKind.Absolute, out var uri))
             {

@@ -184,8 +184,10 @@ namespace MCPForUnity.Editor.Services.Transport
         /// <summary>
         /// Synchronous teardown for shutdown/reload hooks where async awaits are not possible.
         /// </summary>
-        public void ForceStop(TransportMode mode)
+        public void ForceStop(TransportMode mode, bool cancelConnectionIntent = false)
         {
+            if (mode == TransportMode.Http && cancelConnectionIntent)
+                HttpConnectionRecoveryHandler.CancelConnection();
             IMcpTransportClient client = GetClient(mode);
             string transportName = client?.TransportName ?? mode.ToString().ToLowerInvariant();
 
