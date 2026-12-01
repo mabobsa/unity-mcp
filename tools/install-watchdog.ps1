@@ -45,11 +45,14 @@ if ($mcpAccount.Split('\')[-1] -ne 'NHN') {
 }
 $mcpLegacyArguments = '-m cli.supervisor --http-url "' + $HttpUrl + '"'
 $mcpArguments = $mcpLegacyArguments + ' --server-python "' + $mcpRuntimePython + '"'
+$mcpTemporaryArguments = $mcpArguments + ' --failure-threshold 36 --startup-timeout 120'
+# 교체 시 확인된 임시 인수 조합도 기존 감시 작업으로 인정한다. 새 작업은 감시자 기본값을 쓴다.
+$mcpKnownArguments = @($mcpLegacyArguments, $mcpArguments, $mcpTemporaryArguments)
 $mcpExisting = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
 if ($mcpExisting -and ($mcpExisting.Actions.Count -ne 1 -or
     $mcpExisting.Actions.Execute -ne $mcpPython -or
     $mcpExisting.Actions.WorkingDirectory -ne $mcpServerRoot -or
-    $mcpExisting.Actions.Arguments -notin @($mcpLegacyArguments, $mcpArguments))) {
+    $mcpExisting.Actions.Arguments -notin $mcpKnownArguments)) {
     throw '동일한 이름의 다른 작업이 있습니다. 해당 작업을 덮어쓰지 않습니다.'
 }
 if ($ValidateOnly) {
