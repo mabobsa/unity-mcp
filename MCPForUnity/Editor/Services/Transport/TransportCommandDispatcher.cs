@@ -353,7 +353,8 @@ namespace MCPForUnity.Editor.Services.Transport
 
                 // Block execution of disabled tools
                 var toolMeta = MCPServiceLocator.ToolDiscovery.GetToolMetadata(command.type);
-                if (toolMeta != null && !MCPServiceLocator.ToolDiscovery.IsToolEnabled(command.type))
+                if (ToolDiscoveryService.IsToolBlocked(command.type, toolMeta) ||
+                    (toolMeta != null && !MCPServiceLocator.ToolDiscovery.IsToolEnabled(command.type)))
                 {
                     pending.TrySetResult(SerializeError(
                         $"Tool '{command.type}' is disabled in the Unity Editor."));

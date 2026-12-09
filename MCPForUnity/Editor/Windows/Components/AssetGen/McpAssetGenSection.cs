@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Threading;
 using MCPForUnity.Editor.Helpers;
 using MCPForUnity.Editor.Security;
+using MCPForUnity.Editor.Services;
 using MCPForUnity.Editor.Services.AssetGen;
 using MCPForUnity.Editor.Services.AssetGen.Import;
 using UnityEngine;
@@ -81,8 +82,12 @@ namespace MCPForUnity.Editor.Windows.Components.AssetGen
             });
             Root.RegisterCallback<DetachFromPanelEvent>(_ => { FalModelCatalog.Changed -= OnFalChanged; OpenRouterModelCatalog.Changed -= OnRouterChanged; });
             if (Root.panel != null) SubscribeCatalogs();
-            Root.schedule.Execute(() => { if (!modelControls.Any(c => FalModelCatalog.IsRefreshing(c.Kind)) && !OpenRouterModelCatalog.IsRefreshing) _ = RefreshCatalog(false); }).Every(60000);
-            _ = RefreshCatalog(false);
+            // Opening the window from an MCP menu must not contact providers automatically.
+            if (!ToolDiscoveryService.IsToolGroupBlocked("asset_gen"))
+            {
+                Root.schedule.Execute(() => { if (!modelControls.Any(c => FalModelCatalog.IsRefreshing(c.Kind)) && !OpenRouterModelCatalog.IsRefreshing) _ = RefreshCatalog(false); }).Every(60000);
+                _ = RefreshCatalog(false);
+            }
         }
 
         private void SubscribeCatalogs()
@@ -187,7 +192,8 @@ namespace MCPForUnity.Editor.Windows.Components.AssetGen
         {
             SyncFromPrefs();
             blenderPanel?.Refresh();
-            _ = RefreshCatalog(false);
+            if (!ToolDiscoveryService.IsToolGroupBlocked("asset_gen"))
+                _ = RefreshCatalog(false);
         }
 
         private async Task RefreshCatalog(bool force)
@@ -203,7 +209,10 @@ namespace MCPForUnity.Editor.Windows.Components.AssetGen
                 string error = FalModelCatalog.LastError("image") ?? FalModelCatalog.LastError("audio") ?? FalModelCatalog.LastError("model") ?? OpenRouterModelCatalog.LastError;
                 string verified = FalModelCatalog.VerifiedAt("audio") ?? FalModelCatalog.VerifiedAt("image");
                 string when = DateTime.TryParse(verified, out var time) ? time.ToLocalTime().ToString("g") : "unknown";
-                string label = error != null ? error : "Catalogs checked " + when + " · refreshed automatically every 24 hours";
+                string refreshNote = ToolDiscoveryService.IsToolGroupBlocked("asset_gen")
+                    ? " · refresh manually"
+                    : " · refreshed automatically every 24 hours";
+                string label = error ?? "Catalogs checked " + when + refreshNote;
                 if (refreshStatusLabel != null) SetStatus(refreshStatusLabel, label, error == null);
             }
             finally { refreshButton?.SetEnabled(true); }

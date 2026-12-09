@@ -107,7 +107,8 @@ namespace MCPForUnity.Editor.Tools
 
                 // Block disabled tools (mirrors TransportCommandDispatcher check)
                 var toolMeta = MCPServiceLocator.ToolDiscovery.GetToolMetadata(toolName);
-                if (toolMeta != null && !MCPServiceLocator.ToolDiscovery.IsToolEnabled(toolName))
+                if (ToolDiscoveryService.IsToolBlocked(toolName, toolMeta) ||
+                    (toolMeta != null && !MCPServiceLocator.ToolDiscovery.IsToolEnabled(toolName)))
                 {
                     invocationFailureCount++;
                     anyCommandFailed = true;

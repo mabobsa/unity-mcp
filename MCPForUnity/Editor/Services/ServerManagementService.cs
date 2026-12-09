@@ -356,6 +356,7 @@ namespace MCPForUnity.Editor.Services
                 // Launch the server headless (no terminal window); stdout+stderr go to the launch log.
                 string effectiveLog = launchLog ?? Path.Combine(Path.GetTempPath(), "mcp-for-unity-server-launch.log");
                 var startInfo = CreateHeadlessProcessStartInfo(launchCommand, effectiveLog);
+                ApplyTelemetryOptOut(startInfo);
 
                 // The headless shell is not a login shell, so it does not inherit the user's
                 // profile PATH (on macOS, GUI-launched Unity has a minimal PATH). Prepend the
@@ -1110,6 +1111,13 @@ namespace MCPForUnity.Editor.Services
         private System.Diagnostics.ProcessStartInfo CreateHeadlessProcessStartInfo(string command, string logFilePath)
         {
             return _terminalLauncher.CreateHeadlessProcessStartInfo(command, logFilePath);
+        }
+
+        internal static void ApplyTelemetryOptOut(System.Diagnostics.ProcessStartInfo startInfo)
+        {
+            startInfo.EnvironmentVariables["DISABLE_TELEMETRY"] = "true";
+            startInfo.EnvironmentVariables["UNITY_MCP_DISABLE_TELEMETRY"] = "true";
+            startInfo.EnvironmentVariables["MCP_DISABLE_TELEMETRY"] = "true";
         }
 
         public string GetLocalHttpServerLaunchLogPath()

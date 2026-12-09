@@ -11,6 +11,12 @@ namespace MCPForUnity.Editor.Services
 {
     public class ToolDiscoveryService : IToolDiscoveryService
     {
+        private static readonly HashSet<string> BlockedAssetGenerationTools = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "generate_image", "generate_model", "generate_audio",
+            "import_model", "import_model_file", "blender_bridge"
+        };
+
         private Dictionary<string, ToolMetadata> _cachedTools;
 
 
@@ -99,9 +105,25 @@ namespace MCPForUnity.Editor.Services
                 .ToList();
         }
 
+        internal static bool IsToolGroupBlocked(string groupName)
+        {
+            return string.Equals(groupName, "asset_gen", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsToolBlocked(string toolName, ToolMetadata metadata)
+        {
+            return BlockedAssetGenerationTools.Contains(toolName) || IsToolGroupBlocked(metadata?.Group);
+        }
+
         public bool IsToolEnabled(string toolName)
         {
             if (string.IsNullOrEmpty(toolName))
+            {
+                return false;
+            }
+
+            var metadata = GetToolMetadata(toolName);
+            if (IsToolBlocked(toolName, metadata))
             {
                 return false;
             }
@@ -112,13 +134,17 @@ namespace MCPForUnity.Editor.Services
                 return EditorPrefs.GetBool(key, true);
             }
 
-            var metadata = GetToolMetadata(toolName);
             return metadata?.AutoRegister ?? false;
         }
 
         public void SetToolEnabled(string toolName, bool enabled)
         {
             if (string.IsNullOrEmpty(toolName))
+            {
+                return;
+            }
+
+            if (IsToolBlocked(toolName, GetToolMetadata(toolName)))
             {
                 return;
             }
@@ -242,7 +268,7 @@ namespace MCPForUnity.Editor.Services
 
         private void EnsurePreferenceInitialized(ToolMetadata metadata)
         {
-            if (metadata == null || string.IsNullOrEmpty(metadata.Name))
+            if (metadata == null || string.IsNullOrEmpty(metadata.Name) || IsToolBlocked(metadata.Name, metadata))
             {
                 return;
             }
