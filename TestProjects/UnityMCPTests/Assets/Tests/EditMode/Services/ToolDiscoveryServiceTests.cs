@@ -200,13 +200,54 @@ namespace MCPForUnity.Editor.Tests.EditMode.Services
             return type.CreateType();
         }
 
+        [TestCase("generate_image")]
+        [TestCase("generate_model")]
+        [TestCase("generate_audio")]
+        [TestCase("import_model")]
+        [TestCase("import_model_file")]
+        [TestCase("blender_bridge")]
+        public void AssetGenerationTool_CannotBeEnabled(string toolName)
+        {
+            string key = EditorPrefKeys.ToolEnabledPrefix + toolName;
+            bool hadOriginalKey = EditorPrefs.HasKey(key);
+            bool originalValue = EditorPrefs.GetBool(key, false);
+            var service = new ToolDiscoveryService();
+
+            try
+            {
+                EditorPrefs.SetBool(key, true);
+                Assert.IsTrue(ToolDiscoveryService.IsToolBlocked(toolName, null));
+                Assert.IsFalse(service.IsToolEnabled(toolName));
+
+                EditorPrefs.DeleteKey(key);
+                service.InvalidateCache();
+                service.SetToolEnabled(toolName, true);
+                Assert.IsFalse(EditorPrefs.HasKey(key));
+                Assert.IsFalse(service.IsToolEnabled(toolName));
+            }
+            finally
+            {
+                if (hadOriginalKey) EditorPrefs.SetBool(key, originalValue);
+                else EditorPrefs.DeleteKey(key);
+            }
+        }
+
+        [Test]
+        public void IsToolBlocked_UsesGroupMetadataForNewTools()
+        {
+            var metadata = new ToolMetadata { Name = "future_asset_tool", Group = "asset_gen" };
+            Assert.IsTrue(ToolDiscoveryService.IsToolBlocked(metadata.Name, metadata));
+            Assert.IsFalse(ToolDiscoveryService.IsToolBlocked("execute_code", null));
+        }
+
         [Test]
         public void DiscoverAllTools_DoesNotOverrideStoredFalse_ForBuiltInAutoRegisterFalseTool()
         {
             // Arrange
             var service = new ToolDiscoveryService();
             var builtInTool = service.DiscoverAllTools()
-                .FirstOrDefault(tool => tool.IsBuiltIn && !tool.AutoRegister);
+                .FirstOrDefault(tool => tool.IsBuiltIn && !tool.AutoRegister &&
+                    !ToolDiscoveryService.IsToolBlocked(tool.Name, tool));
 
             Assert.IsNotNull(builtInTool, "Expected at least one built-in tool with AutoRegister=false.");
 

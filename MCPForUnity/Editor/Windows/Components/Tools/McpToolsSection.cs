@@ -229,6 +229,7 @@ namespace MCPForUnity.Editor.Windows.Components.Tools
             var groupCheckbox = new Toggle { value = allEnabled };
             groupCheckbox.AddToClassList("group-header-checkbox");
             groupCheckbox.tooltip = $"Toggle all tools in \"{title}\" on or off.";
+            groupCheckbox.SetEnabled(toolList.Any(tool => !ToolDiscoveryService.IsToolBlocked(tool.Name, tool)));
 
             // Prevent the click from propagating to the foldout expand/collapse toggle
             groupCheckbox.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
@@ -277,6 +278,11 @@ namespace MCPForUnity.Editor.Windows.Components.Tools
             };
             toggle.AddToClassList("tool-item-toggle");
             toggle.tooltip = string.IsNullOrWhiteSpace(tool.Description) ? tool.Name : tool.Description;
+            if (ToolDiscoveryService.IsToolBlocked(tool.Name, tool))
+            {
+                toggle.SetEnabled(false);
+                toggle.tooltip = "Disabled by this package.";
+            }
 
             toggle.RegisterValueChangedCallback(evt =>
             {
@@ -385,6 +391,8 @@ namespace MCPForUnity.Editor.Windows.Components.Tools
 
             foreach (var tool in allTools)
             {
+                if (ToolDiscoveryService.IsToolBlocked(tool.Name, tool)) continue;
+
                 if (!toolToggleMap.TryGetValue(tool.Name, out var toggle))
                 {
                     bool currentEnabled = MCPServiceLocator.ToolDiscovery.IsToolEnabled(tool.Name);
@@ -423,6 +431,8 @@ namespace MCPForUnity.Editor.Windows.Components.Tools
 
             foreach (var tool in groupTools)
             {
+                if (ToolDiscoveryService.IsToolBlocked(tool.Name, tool)) continue;
+
                 if (toolToggleMap.TryGetValue(tool.Name, out var toggle))
                 {
                     if (toggle.value != enabled)

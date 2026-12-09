@@ -1,6 +1,7 @@
 using System.Threading.Tasks;
 using MCPForUnity.Editor.Constants;
 using MCPForUnity.Editor.Helpers;
+using MCPForUnity.Editor.Services;
 using MCPForUnity.Editor.Tools.Blender;
 using MCPForUnity.Editor.Windows;
 using Newtonsoft.Json;
@@ -52,6 +53,12 @@ namespace MCPForUnity.Editor.MenuItems
         /// <summary>Runs one bridge action and logs its full result.</summary>
         private static async Task<JObject> RunAsync(JObject parameters)
         {
+            if (ToolDiscoveryService.IsToolBlocked("blender_bridge", null))
+            {
+                McpLog.Warn("Tool 'blender_bridge' is disabled in the Unity Editor.");
+                return null;
+            }
+
             object result = await BlenderBridgeTool.HandleCommand(parameters);
             JObject json = JObject.FromObject(result);
             bool ok = json.Value<bool?>("success") ?? false;

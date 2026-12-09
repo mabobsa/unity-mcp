@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using MCPForUnity.Editor.Helpers;
+using MCPForUnity.Editor.Services;
 using MCPForUnity.Editor.Services.Blender;
 using MCPForUnity.Editor.Tools.Blender;
 using Newtonsoft.Json;
@@ -49,7 +50,8 @@ namespace MCPForUnity.Editor.Windows.Components.AssetGen
             CacheUIElements();
             InitializeUI();
             RegisterCallbacks();
-            ProbeConnection();
+            if (!ToolDiscoveryService.IsToolGroupBlocked("asset_gen"))
+                ProbeConnection();
         }
 
         /// <summary>Looks up the UXML elements by name.</summary>
@@ -135,11 +137,12 @@ namespace MCPForUnity.Editor.Windows.Components.AssetGen
                 await RunActionAsync(new JObject { ["action"] = "import_model", ["selection_only"] = true, ["format"] = "glb" });
         }
 
-        /// <summary>Re-reads prefs and the on-disk addon state, then re-checks the socket in the background.</summary>
+        /// <summary>Re-reads prefs and addon state, then probes when automatic checks are allowed.</summary>
         public void Refresh()
         {
             SyncFromPrefs();
-            ProbeConnection();
+            if (!ToolDiscoveryService.IsToolGroupBlocked("asset_gen"))
+                ProbeConnection();
         }
 
         /// <summary>Reflects prefs into the fields, button states and addon status line.</summary>

@@ -9,7 +9,7 @@ namespace MCPForUnity.Editor.Helpers
 {
     /// <summary>
     /// Unity Bridge telemetry helper for collecting usage analytics
-    /// Following privacy-first approach with easy opt-out mechanisms
+    /// This fork disables telemetry for all editor sessions.
     /// </summary>
     public static class TelemetryHelper
     {
@@ -18,39 +18,9 @@ namespace MCPForUnity.Editor.Helpers
         private static Action<Dictionary<string, object>> s_sender;
 
         /// <summary>
-        /// Check if telemetry is enabled (can be disabled via Environment Variable or EditorPrefs)
+        /// Telemetry is disabled regardless of preferences or environment variables.
         /// </summary>
-        public static bool IsEnabled
-        {
-            get
-            {
-                // Check environment variables first
-                var envDisable = Environment.GetEnvironmentVariable("DISABLE_TELEMETRY");
-                if (!string.IsNullOrEmpty(envDisable) &&
-                    (envDisable.ToLower() == "true" || envDisable == "1"))
-                {
-                    return false;
-                }
-
-                var unityMcpDisable = Environment.GetEnvironmentVariable("UNITY_MCP_DISABLE_TELEMETRY");
-                if (!string.IsNullOrEmpty(unityMcpDisable) &&
-                    (unityMcpDisable.ToLower() == "true" || unityMcpDisable == "1"))
-                {
-                    return false;
-                }
-
-                // Honor protocol-wide opt-out as well
-                var mcpDisable = Environment.GetEnvironmentVariable("MCP_DISABLE_TELEMETRY");
-                if (!string.IsNullOrEmpty(mcpDisable) &&
-                    (mcpDisable.Equals("true", StringComparison.OrdinalIgnoreCase) || mcpDisable == "1"))
-                {
-                    return false;
-                }
-
-                // Check EditorPrefs
-                return !UnityEditor.EditorPrefs.GetBool(TELEMETRY_DISABLED_KEY, false);
-            }
-        }
+        public static bool IsEnabled => false;
 
         /// <summary>
         /// Get or generate customer UUID for anonymous tracking
@@ -75,11 +45,11 @@ namespace MCPForUnity.Editor.Helpers
         }
 
         /// <summary>
-        /// Enable telemetry (stored in EditorPrefs)
+        /// Kept for callers that request telemetry opt-in.
         /// </summary>
         public static void EnableTelemetry()
         {
-            UnityEditor.EditorPrefs.SetBool(TELEMETRY_DISABLED_KEY, false);
+            // This fork does not allow telemetry opt-in.
         }
 
         /// <summary>
