@@ -11,6 +11,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from core.config import config
+from core.http_request_validation import validate_local_json_request
 from models.models import MCPResponse, ToolDefinitionModel, ToolParameterModel
 from core.logging_decorator import log_execution
 from core.telemetry_decorator import telemetry_tool
@@ -88,6 +89,10 @@ class CustomToolService:
 
         @self._mcp.custom_route("/register-tools", methods=["POST"])
         async def register_tools(request: Request) -> JSONResponse:
+            rejection = validate_local_json_request(request)
+            if rejection is not None:
+                return rejection
+
             try:
                 payload = RegisterToolsPayload.model_validate(await request.json())
             except ValidationError as exc:
