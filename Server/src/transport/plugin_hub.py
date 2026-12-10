@@ -170,6 +170,12 @@ class PluginHub(WebSocketEndpoint):
         return cls._registry is not None and cls._lock is not None
 
     async def on_connect(self, websocket: WebSocket) -> None:
+        origin = websocket.headers.get("origin")
+        if not config.http_remote_hosted and origin is not None:
+            logger.warning("Rejected browser Origin on %s: %r", websocket.url.path, origin)
+            await websocket.close(code=1008, reason="Browser Origin is not allowed")
+            return
+
         # Validate API key in remote-hosted mode (fail closed)
         if config.http_remote_hosted:
             if not ApiKeyService.is_initialized():

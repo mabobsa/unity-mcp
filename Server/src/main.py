@@ -414,6 +414,14 @@ def create_mcp_server(project_scoped_tools: bool) -> FastMCP:
         @mcp.custom_route("/api/command", methods=["POST"])
         async def cli_command_route(request: Request) -> JSONResponse:
             """REST endpoint for CLI commands to Unity."""
+            origin = request.headers.get("origin")
+            if origin is not None:
+                logger.warning("Rejected browser Origin on %s: %r", request.url.path, origin)
+                return JSONResponse(
+                    {"success": False, "error": "Browser Origin is not allowed"},
+                    status_code=403,
+                )
+
             try:
                 body = await request.json()
 
@@ -929,7 +937,10 @@ Examples:
             "UNITY_MCP_HTTP_HOST") or parsed_url.hostname or "127.0.0.1"
         port = args.http_port or _env_port or parsed_url.port or 8080
         logger.info(f"Starting FastMCP with HTTP transport on {host}:{port}")
-        mcp.run(transport=transport, host=host, port=port)
+        if config.http_remote_hosted:
+            mcp.run(transport=transport, host=host, port=port)
+        else:
+            mcp.run(transport=transport, host=host, port=port, host_origin_protection="auto")
     else:
         # Use stdio transport for traditional MCP
         logger.info("Starting FastMCP with stdio transport")
