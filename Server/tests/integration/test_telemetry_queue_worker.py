@@ -12,12 +12,15 @@ def test_telemetry_queue_backpressure_and_single_worker(monkeypatch, caplog):
     # earlier tests calling logging.basicConfig() can't steal the records
     # via a root handler before caplog sees them.
     tel_logger = logging.getLogger("unity-mcp-telemetry")
+    collector = None
     tel_logger.addHandler(caplog.handler)
     try:
         caplog.set_level("DEBUG", logger="unity-mcp-telemetry")
 
+        # Exercise the retained queue worker with a mocked sender.
+        monkeypatch.setattr(telemetry, "is_telemetry_enabled", lambda: True)
+        monkeypatch.setattr(telemetry.TelemetryCollector, "_send_telemetry", lambda self, record: None)
         collector = telemetry.TelemetryCollector()
-        # Force-enable telemetry regardless of env settings from conftest
         collector.config.enabled = True
 
         # Wake existing worker once so it observes the new queue on the next loop
@@ -61,5 +64,7 @@ def test_telemetry_queue_backpressure_and_single_worker(monkeypatch, caplog):
             t for t in threading.enumerate() if t is collector._worker]
         assert len(worker_threads) == 1
     finally:
+        if collector is not None:
+            collector.shutdown()
         if caplog.handler in tel_logger.handlers:
             tel_logger.removeHandler(caplog.handler)
