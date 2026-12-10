@@ -539,6 +539,14 @@ def create_mcp_server(project_scoped_tools: bool) -> FastMCP:
         @mcp.custom_route("/api/command", methods=["POST"])
         async def cli_command_route(request: Request) -> JSONResponse:
             """REST endpoint for CLI commands to Unity."""
+            origin = request.headers.get("origin")
+            if origin is not None:
+                logger.warning("Rejected browser Origin on %s: %r", request.url.path, origin)
+                return JSONResponse(
+                    {"success": False, "error": "Browser Origin is not allowed"},
+                    status_code=403,
+                )
+
             try:
                 body = await request.json()
 
@@ -989,12 +997,15 @@ Examples:
             "UNITY_MCP_HTTP_HOST") or parsed_url.hostname or "127.0.0.1"
         port = args.http_port or _env_port or parsed_url.port or 8080
         logger.info(f"Starting FastMCP with HTTP transport on {host}:{port}")
+        # Check Host and Origin on every local server, including one the editor manages.
+        protection = {} if config.http_remote_hosted else {"host_origin_protection": "auto"}
         if not _managed_http_token():
-            mcp.run(transport=transport, host=host, port=port)
+            mcp.run(transport=transport, host=host, port=port, **protection)
             return
         try:
             # FastMCP defaults to cancelling pending WebSocket closes immediately.
-            mcp.run(transport=transport, host=host, port=port, uvicorn_config={"timeout_graceful_shutdown": 1})
+            mcp.run(transport=transport, host=host, port=port,
+                    uvicorn_config={"timeout_graceful_shutdown": 1}, **protection)
         except (asyncio.CancelledError, KeyboardInterrupt):
             # Uvicorn replays SIGINT after cleanup. Preserve external interrupts.
             if not _managed_shutdown_complete:

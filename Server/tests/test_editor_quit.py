@@ -60,7 +60,7 @@ async def test_quit_before_disconnect_waits_for_all_sockets(registry: PluginRegi
     await registry.unregister("b1")
     await asyncio.wait_for(stopped.wait(), timeout=2)
 
-    ws = AsyncMock()
+    ws = AsyncMock(headers={})
     hub = PluginHub({"type": "websocket"}, receive=AsyncMock(), send=AsyncMock())
     await hub.on_connect(ws)
     ws.accept.assert_not_awaited()
