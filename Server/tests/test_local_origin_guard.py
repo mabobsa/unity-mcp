@@ -1,4 +1,4 @@
-"""Regression tests for rejecting browser origins in local HTTP mode."""
+"""Regression tests for validating request headers in local HTTP mode."""
 
 import sys
 from types import SimpleNamespace
@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, Mock
 import httpx
 import pytest
 from starlette.applications import Starlette
+from starlette.requests import Request
 from starlette.routing import Route
 
 from core.config import config
@@ -38,35 +39,69 @@ def local_routes(monkeypatch):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["/api/command", "/register-tools"])
 @pytest.mark.parametrize("origin", ["https://example.com", "http://localhost:3000", ""])
-async def test_cli_rejects_origin_before_reading_body_or_sessions(monkeypatch, local_routes, origin):
+async def test_local_routes_reject_origin_before_body_validation(monkeypatch, local_routes, path, origin):
     app, warning = local_routes
-    sessions = AsyncMock()
-    monkeypatch.setattr(PluginHub, "get_sessions", sessions)
+    read_json = AsyncMock()
+    monkeypatch.setattr(Request, "json", read_json)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8080"
     ) as client:
         response = await client.post(
-            "/api/command", content=b"not JSON", headers={"Origin": origin}
+            path, content=b"not JSON", headers={"Origin": origin}
         )
 
     assert response.status_code == 403
-    sessions.assert_not_awaited()
-    warning.assert_called_once_with("Rejected browser Origin on %s: %r", "/api/command", origin)
+    read_json.assert_not_awaited()
+    warning.assert_called_once_with("Rejected browser Origin on %s: %r", path, origin)
 
 
 @pytest.mark.asyncio
-async def test_cli_keeps_native_requests_without_origin(monkeypatch, local_routes):
+@pytest.mark.parametrize("path", ["/api/command", "/register-tools"])
+@pytest.mark.parametrize("content_type", [None, "text/plain", "application/jsonp"])
+async def test_local_routes_reject_non_json_before_body_validation(
+    monkeypatch, local_routes, path, content_type
+):
+    app, warning = local_routes
+    read_json = AsyncMock()
+    monkeypatch.setattr(Request, "json", read_json)
+    headers = {} if content_type is None else {"Content-Type": content_type}
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8080"
+    ) as client:
+        response = await client.post(path, content=b"{}", headers=headers)
+
+    assert response.status_code == 415
+    read_json.assert_not_awaited()
+    warning.assert_called_once_with("Rejected Content-Type on %s: %r", path, content_type)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("content_type", [
+    "application/json", "application/json; charset=utf-8", "Application/JSON; charset=UTF-8",
+])
+@pytest.mark.parametrize(("path", "body", "expected"), [
+    ("/api/command", b'{"type":"__origin_probe__"}', 503),
+    ("/register-tools", b"{}", 400),
+])
+async def test_local_routes_allow_json_body_validation(
+    monkeypatch, local_routes, path, body, expected, content_type
+):
     app, _ = local_routes
     sessions = AsyncMock(return_value=SimpleNamespace(sessions={}))
     monkeypatch.setattr(PluginHub, "get_sessions", sessions)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8080"
     ) as client:
-        response = await client.post("/api/command", json={"type": "__origin_probe__"})
+        response = await client.post(path, content=body, headers={"Content-Type": content_type})
 
-    assert response.status_code == 503
-    sessions.assert_awaited_once()
+    assert response.status_code == expected
+    if path == "/api/command":
+        sessions.assert_awaited_once()
+    else:
+        assert response.json()["error"][0]["type"] == "missing"
+        sessions.assert_not_awaited()
 
 
 @pytest.mark.asyncio

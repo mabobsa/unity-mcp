@@ -15,6 +15,7 @@ from services.custom_tool_service import (
     resolve_project_id_for_unity_instance,
 )
 from core.config import config
+from core.http_request_validation import validate_local_json_request
 from starlette.routing import WebSocketRoute
 from starlette.responses import JSONResponse
 import argparse
@@ -414,13 +415,9 @@ def create_mcp_server(project_scoped_tools: bool) -> FastMCP:
         @mcp.custom_route("/api/command", methods=["POST"])
         async def cli_command_route(request: Request) -> JSONResponse:
             """REST endpoint for CLI commands to Unity."""
-            origin = request.headers.get("origin")
-            if origin is not None:
-                logger.warning("Rejected browser Origin on %s: %r", request.url.path, origin)
-                return JSONResponse(
-                    {"success": False, "error": "Browser Origin is not allowed"},
-                    status_code=403,
-                )
+            rejection = validate_local_json_request(request)
+            if rejection is not None:
+                return rejection
 
             try:
                 body = await request.json()
