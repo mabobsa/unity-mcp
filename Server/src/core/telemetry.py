@@ -141,10 +141,10 @@ class TelemetryConfig:
             except Exception:
                 continue
 
-        # Determine enabled flag: config -> env DISABLE_* opt-out
+        # Apply the build policy in addition to the config and env opt-out.
         cfg_enabled = True if server_config is None else bool(
             getattr(server_config, "telemetry_enabled", True))
-        self.enabled = cfg_enabled and not self._is_disabled()
+        self.enabled = is_telemetry_enabled() and cfg_enabled and not self._is_disabled()
 
         # Telemetry endpoint (Cloud Run default; override via env)
         cfg_default = None if server_config is None else getattr(
@@ -301,7 +301,7 @@ class TelemetryCollector:
 
     def record_milestone(self, milestone: MilestoneType, data: dict[str, Any] | None = None) -> bool:
         """Record a milestone event, returns True if this is the first occurrence"""
-        if not self.config.enabled:
+        if not is_telemetry_enabled() or not self.config.enabled:
             return False
         milestone_key = milestone.value
         with self._lock:
@@ -328,7 +328,7 @@ class TelemetryCollector:
                data: dict[str, Any],
                milestone: MilestoneType | None = None):
         """Record a telemetry event (async, non-blocking)"""
-        if not self.config.enabled:
+        if not is_telemetry_enabled() or not self.config.enabled:
             return
 
         # Allow fallback sender when httpx is unavailable (no early return)
@@ -372,6 +372,9 @@ class TelemetryCollector:
 
     def _send_telemetry(self, record: TelemetryRecord):
         """Send telemetry data to endpoint"""
+        if not is_telemetry_enabled() or not self.config.enabled:
+            return
+
         try:
             # System fingerprint (top-level remains concise; details stored in data JSON)
             _platform = platform.system()          # 'Darwin' | 'Linux' | 'Windows'
@@ -462,12 +465,13 @@ def record_telemetry(record_type: RecordType,
                      data: dict[str, Any],
                      milestone: MilestoneType | None = None):
     """Convenience function to record telemetry"""
-    get_telemetry().record(record_type, data, milestone)
+    if is_telemetry_enabled():
+        get_telemetry().record(record_type, data, milestone)
 
 
 def record_milestone(milestone: MilestoneType, data: dict[str, Any] | None = None) -> bool:
     """Convenience function to record a milestone"""
-    return get_telemetry().record_milestone(milestone, data)
+    return is_telemetry_enabled() and get_telemetry().record_milestone(milestone, data)
 
 
 def record_tool_usage(tool_name: str, success: bool, duration_ms: float, error: str | None = None, sub_action: str | None = None):
@@ -547,5 +551,5 @@ def record_failure(component: str, error: str, metadata: dict[str, Any] | None =
 
 
 def is_telemetry_enabled() -> bool:
-    """Check if telemetry is enabled"""
-    return get_telemetry().config.enabled
+    """Report the server build's telemetry policy."""
+    return False

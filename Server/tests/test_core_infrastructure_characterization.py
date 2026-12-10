@@ -963,7 +963,9 @@ class TestTelemetryCollection:
             assert isinstance(collector._worker, threading.Thread)
             assert collector._worker.daemon is True
 
-    def test_telemetry_collector_records_event(self, mock_telemetry_config, temp_telemetry_data):
+    @patch("core.telemetry.TelemetryCollector._send_telemetry")
+    @patch("core.telemetry.is_telemetry_enabled", return_value=True)
+    def test_telemetry_collector_records_event(self, _enabled_policy, _send, mock_telemetry_config, temp_telemetry_data):
         """Verify TelemetryCollector.record queues events."""
         # Explicitly reference fixture to suppress unused parameter warning
         _ = mock_telemetry_config
@@ -990,7 +992,9 @@ class TestTelemetryCollection:
                 # Event should be queued (won't be consumed since worker thread is mocked)
                 assert not collector._queue.empty()
 
-    def test_telemetry_collector_queue_full_drops_events(self, mock_telemetry_config, caplog_fixture, temp_telemetry_data):
+    @patch("core.telemetry.TelemetryCollector._send_telemetry")
+    @patch("core.telemetry.is_telemetry_enabled", return_value=True)
+    def test_telemetry_collector_queue_full_drops_events(self, _enabled_policy, _send, mock_telemetry_config, caplog_fixture, temp_telemetry_data):
         """Verify TelemetryCollector drops events when queue is full."""
         caplog_fixture.clear()
 
@@ -1049,7 +1053,10 @@ class TestTelemetryRecordTypes:
 
     def test_record_tool_usage_basic(self):
         """Verify record_tool_usage creates proper data structure."""
-        with patch("core.telemetry.get_telemetry") as mock_get:
+        with (
+            patch("core.telemetry.is_telemetry_enabled", return_value=True),
+            patch("core.telemetry.get_telemetry") as mock_get,
+        ):
             mock_collector = MagicMock()
             mock_get.return_value = mock_collector
 
@@ -1065,7 +1072,10 @@ class TestTelemetryRecordTypes:
 
     def test_record_tool_usage_with_error(self):
         """Verify record_tool_usage includes error message when provided."""
-        with patch("core.telemetry.get_telemetry") as mock_get:
+        with (
+            patch("core.telemetry.is_telemetry_enabled", return_value=True),
+            patch("core.telemetry.get_telemetry") as mock_get,
+        ):
             mock_collector = MagicMock()
             mock_get.return_value = mock_collector
 
@@ -1080,7 +1090,10 @@ class TestTelemetryRecordTypes:
         """Verify record_tool_usage truncates long error messages."""
         long_error = "x" * 500
 
-        with patch("core.telemetry.get_telemetry") as mock_get:
+        with (
+            patch("core.telemetry.is_telemetry_enabled", return_value=True),
+            patch("core.telemetry.get_telemetry") as mock_get,
+        ):
             mock_collector = MagicMock()
             mock_get.return_value = mock_collector
 
@@ -1094,7 +1107,10 @@ class TestTelemetryRecordTypes:
 
     def test_record_tool_usage_with_sub_action(self):
         """Verify record_tool_usage includes sub_action when provided."""
-        with patch("core.telemetry.get_telemetry") as mock_get:
+        with (
+            patch("core.telemetry.is_telemetry_enabled", return_value=True),
+            patch("core.telemetry.get_telemetry") as mock_get,
+        ):
             mock_collector = MagicMock()
             mock_get.return_value = mock_collector
 
@@ -1107,7 +1123,10 @@ class TestTelemetryRecordTypes:
 
     def test_record_resource_usage_basic(self):
         """Verify record_resource_usage creates proper data structure."""
-        with patch("core.telemetry.get_telemetry") as mock_get:
+        with (
+            patch("core.telemetry.is_telemetry_enabled", return_value=True),
+            patch("core.telemetry.get_telemetry") as mock_get,
+        ):
             mock_collector = MagicMock()
             mock_get.return_value = mock_collector
 
@@ -1123,7 +1142,10 @@ class TestTelemetryRecordTypes:
 
     def test_record_resource_usage_with_error(self):
         """Verify record_resource_usage includes error when provided."""
-        with patch("core.telemetry.get_telemetry") as mock_get:
+        with (
+            patch("core.telemetry.is_telemetry_enabled", return_value=True),
+            patch("core.telemetry.get_telemetry") as mock_get,
+        ):
             mock_collector = MagicMock()
             mock_get.return_value = mock_collector
 
@@ -1144,7 +1166,9 @@ class TestTelemetryMilestones:
 
     """Tests for milestone tracking in telemetry."""
 
-    def test_record_milestone_first_occurrence(self, mock_telemetry_config, temp_telemetry_data):
+    @patch("core.telemetry.TelemetryCollector._send_telemetry")
+    @patch("core.telemetry.is_telemetry_enabled", return_value=True)
+    def test_record_milestone_first_occurrence(self, _enabled_policy, _send, mock_telemetry_config, temp_telemetry_data):
         """Verify record_milestone returns True on first occurrence."""
         data_path = Path(temp_telemetry_data)
         (data_path / "customer_uuid.txt").write_text("test-uuid")
@@ -1165,7 +1189,9 @@ class TestTelemetryMilestones:
             # Should be recorded
             assert MilestoneType.FIRST_STARTUP.value in collector._milestones
 
-    def test_record_milestone_duplicate_ignored(self, mock_telemetry_config, temp_telemetry_data):
+    @patch("core.telemetry.TelemetryCollector._send_telemetry")
+    @patch("core.telemetry.is_telemetry_enabled", return_value=True)
+    def test_record_milestone_duplicate_ignored(self, _enabled_policy, _send, mock_telemetry_config, temp_telemetry_data):
         """Verify record_milestone returns False on duplicate."""
         data_path = Path(temp_telemetry_data)
         (data_path / "customer_uuid.txt").write_text("test-uuid")
@@ -1188,7 +1214,9 @@ class TestTelemetryMilestones:
             result2 = collector.record_milestone(MilestoneType.FIRST_STARTUP)
             assert result2 is False
 
-    def test_record_milestone_sends_telemetry_event(self, mock_telemetry_config, temp_telemetry_data):
+    @patch("core.telemetry.TelemetryCollector._send_telemetry")
+    @patch("core.telemetry.is_telemetry_enabled", return_value=True)
+    def test_record_milestone_sends_telemetry_event(self, _enabled_policy, _send, mock_telemetry_config, temp_telemetry_data):
         """Verify record_milestone sends telemetry event."""
         data_path = Path(temp_telemetry_data)
         (data_path / "customer_uuid.txt").write_text("test-uuid")
@@ -1215,7 +1243,9 @@ class TestTelemetryMilestones:
                 assert call_kwargs["data"]["milestone"] == "first_tool_usage"
                 assert call_kwargs["data"]["extra"] == "data"
 
-    def test_record_milestone_persists_to_disk(self, mock_telemetry_config, temp_telemetry_data):
+    @patch("core.telemetry.TelemetryCollector._send_telemetry")
+    @patch("core.telemetry.is_telemetry_enabled", return_value=True)
+    def test_record_milestone_persists_to_disk(self, _enabled_policy, _send, mock_telemetry_config, temp_telemetry_data):
         """Verify record_milestone saves milestones to disk."""
         data_path = Path(temp_telemetry_data)
         (data_path / "customer_uuid.txt").write_text("test-uuid")
@@ -1412,7 +1442,10 @@ class TestErrorHandlingEdgeCases:
 
     def test_telemetry_with_invalid_duration(self):
         """Verify telemetry handles invalid duration values gracefully."""
-        with patch("core.telemetry.get_telemetry") as mock_get:
+        with (
+            patch("core.telemetry.is_telemetry_enabled", return_value=True),
+            patch("core.telemetry.get_telemetry") as mock_get,
+        ):
             mock_collector = MagicMock()
             mock_get.return_value = mock_collector
 
