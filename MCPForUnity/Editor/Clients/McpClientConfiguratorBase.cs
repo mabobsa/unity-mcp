@@ -112,7 +112,7 @@ namespace MCPForUnity.Editor.Clients
         /// </summary>
         protected static string GetExpectedPackageSourceForValidation()
         {
-            // Includes explicit override, stable pin, or prerelease range depending on package version.
+            // Explicit override, or the pinned fork server.
             return AssetPathUtility.GetMcpServerPackageSource();
         }
 

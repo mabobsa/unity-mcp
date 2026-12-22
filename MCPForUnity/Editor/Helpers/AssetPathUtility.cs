@@ -203,9 +203,17 @@ namespace MCPForUnity.Editor.Helpers
         }
 
         /// <summary>
+        /// Server used when no override is set. The fork rejects browser-originated requests to the
+        /// local HTTP server and sends no telemetry; the PyPI package of the same version does neither.
+        /// Pin a full commit that is already pushed and whose Server directory matches this package.
+        /// </summary>
+        internal const string DefaultServerSource =
+            "git+https://github.com/mabobsa/unity-mcp@7265cf039b353c52abcc98162d3b6bdfdbc60e4b#subdirectory=Server";
+
+        /// <summary>
         /// Gets the package source for the MCP server (used with uvx --from).
         /// Checks for EditorPrefs override first (supports git URLs, file:// paths, etc.),
-        /// then falls back to PyPI package reference.
+        /// then falls back to the pinned fork server.
         /// When the override is a local path, auto-corrects to the "Server" subdirectory
         /// if the path doesn't contain pyproject.toml but Server/pyproject.toml exists.
         /// </summary>
@@ -226,22 +234,7 @@ namespace MCPForUnity.Editor.Helpers
                 return resolved;
             }
 
-            // Default to PyPI package (avoids Windows long path issues with git clone)
-            string version = GetPackageVersion();
-            if (version == "unknown")
-            {
-                // Fall back to latest PyPI version so configs remain valid in test scenarios
-                return "mcpforunityserver";
-            }
-
-            // Package.json uses semver prerelease tags (e.g., 9.4.5-beta.1) that are not valid
-            // PEP 440 pins for uvx. Use the beta prerelease range instead of a pinned prerelease.
-            if (IsSemVerPreRelease(version))
-            {
-                return "mcpforunityserver>=0.0.0a0";
-            }
-
-            return $"mcpforunityserver=={version}";
+            return DefaultServerSource;
         }
 
         /// <summary>
