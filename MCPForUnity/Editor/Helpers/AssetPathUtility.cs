@@ -205,10 +205,12 @@ namespace MCPForUnity.Editor.Helpers
         /// <summary>
         /// Server used when no override is set. The fork rejects browser-originated requests to the
         /// local HTTP server and sends no telemetry; the PyPI package of the same version does neither.
-        /// Pin a full commit that is already pushed and whose Server directory matches this package.
+        /// Pin a pushed commit from release/server-only whose Server directory matches this package.
+        /// That branch holds only the server: the full repository has paths that are too long for
+        /// uv's default cache on Windows, so uvx cannot install from it there.
         /// </summary>
         internal const string DefaultServerSource =
-            "git+https://github.com/mabobsa/unity-mcp@7265cf039b353c52abcc98162d3b6bdfdbc60e4b#subdirectory=Server";
+            "git+https://github.com/mabobsa/unity-mcp@783be1dace5e9828829a8119aed6b8c28524d9db#subdirectory=Server";
 
         /// <summary>
         /// Gets the package source for the MCP server (used with uvx --from).
