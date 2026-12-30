@@ -203,9 +203,19 @@ namespace MCPForUnity.Editor.Helpers
         }
 
         /// <summary>
+        /// Server used when no override is set. The fork rejects browser-originated requests to the
+        /// local HTTP server and sends no telemetry; the PyPI package of the same version does neither.
+        /// Pin a pushed commit from release/server-only whose Server directory matches this package.
+        /// That branch holds only the server: the full repository has paths that are too long for
+        /// uv's default cache on Windows, so uvx cannot install from it there.
+        /// </summary>
+        internal const string DefaultServerSource =
+            "git+https://github.com/mabobsa/unity-mcp@5e248dc2a5e5c9b68e9df4b50e65871189b52569#subdirectory=Server";
+
+        /// <summary>
         /// Gets the package source for the MCP server (used with uvx --from).
         /// Checks for EditorPrefs override first (supports git URLs, file:// paths, etc.),
-        /// then falls back to PyPI package reference.
+        /// then falls back to the pinned fork server.
         /// When the override is a local path, auto-corrects to the "Server" subdirectory
         /// if the path doesn't contain pyproject.toml but Server/pyproject.toml exists.
         /// </summary>
@@ -226,17 +236,13 @@ namespace MCPForUnity.Editor.Helpers
                 return resolved;
             }
 
-            // Default to PyPI package (avoids Windows long path issues with git clone)
-            return ResolveMcpServerPackageSource(null, GetPackageVersion());
+            return DefaultServerSource;
         }
 
         /// <summary>Pure refresh variant: resolves a captured override without writing preferences.</summary>
-        internal static string ResolveMcpServerPackageSource(string sourceOverride, string version)
+        internal static string ResolveMcpServerPackageSource(string sourceOverride)
         {
-            if (!string.IsNullOrEmpty(sourceOverride)) return ResolveLocalServerPath(sourceOverride);
-            if (string.IsNullOrEmpty(version) || version == "unknown") return "mcpforunityserver";
-            // SemVer prerelease tags are not valid PEP 440 pins. Allow prereleases via a range.
-            return IsSemVerPreRelease(version) ? "mcpforunityserver>=0.0.0a0" : $"mcpforunityserver=={version}";
+            return string.IsNullOrEmpty(sourceOverride) ? DefaultServerSource : ResolveLocalServerPath(sourceOverride);
         }
 
         /// <summary>

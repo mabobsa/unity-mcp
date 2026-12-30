@@ -183,12 +183,14 @@ namespace MCPForUnityTests.Editor.Clients
 
         private const string OldGit = "git+https://github.com/CoplayDev/unity-mcp@v8.4.0#subdirectory=Server";
         private const string OldPin = "mcpforunityserver==0.0.1";
+        private const string OldForkPin = "git+https://github.com/mabobsa/unity-mcp@783be1dace5e9828829a8119aed6b8c28524d9db#subdirectory=Server";
 
         [TestCase("uvx", "mcpforunityserver==", false)]
         [TestCase("uvx", "mcpforunityserver==9.*", false)]
         [TestCase("uvx", OldPin, true)]
         [TestCase("wrapper", OldPin, false)]
         [TestCase("uvx", "git+https://example.org/fork#subdirectory=Server", false)]
+        [TestCase("uvx", "git+https://github.com/mabobsa/unity-mcp@main#subdirectory=Server", false)]
         public void CustomLaunchesArePreservedEvenWithPackageFlags(string command, string source, bool customEnv)
         {
             var config = DesktopWith(command, new JArray("--from", source, "mcp-for-unity", "--transport", "stdio"), customEnv);
@@ -214,6 +216,7 @@ namespace MCPForUnityTests.Editor.Clients
         [TestCase(OldPin)]
         [TestCase("mcpforunityserver==9.4.0b20250203")]
         [TestCase(OldGit)]
+        [TestCase(OldForkPin)]
         public void GeneratedStdio_UpdatesOnlyWhenRequested(string source)
         {
             var config = DesktopWith("uvx", new JArray("--from", source, "mcp-for-unity", "--transport", "stdio"));

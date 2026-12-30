@@ -118,7 +118,7 @@ namespace MCPForUnity.Editor.Helpers
         {
             Paths = resolvePaths();
             if (string.IsNullOrEmpty(PackageVersion)) PackageVersion = ReadPackageVersion(PackageRoot);
-            PackageSource = AssetPathUtility.ResolveMcpServerPackageSource(SourceOverride, PackageVersion);
+            PackageSource = AssetPathUtility.ResolveMcpServerPackageSource(SourceOverride);
             HasProjectDirOverride = !string.IsNullOrEmpty(ProjectDirOverride) && Directory.Exists(ProjectDirOverride);
             if (HasProjectDirOverride) ProjectDir = ProjectDirOverride;
             HasBackup = !string.IsNullOrEmpty(BackupPath) && Directory.Exists(BackupPath);

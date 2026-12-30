@@ -160,9 +160,12 @@ namespace MCPForUnity.Editor.Helpers
             if (string.IsNullOrEmpty(source)) return false;
             bool fromPyPi = source == "mcpforunityserver>=0.0.0a0" || source == "mcpforunityserver"
                 || System.Text.RegularExpressions.Regex.IsMatch(source, @"\Amcpforunityserver==[0-9]+\.[0-9]+\.[0-9]+(?:b[0-9]+)?\z");
+            // The fork pins its server to a commit, so an older pin is still a generated entry.
+            bool fromFork = System.Text.RegularExpressions.Regex.IsMatch(source,
+                @"\Agit\+https://github\.com/mabobsa/unity-mcp@[0-9a-f]{40}#subdirectory=Server\z");
             // The JSON writer used the official repo before switching to PyPI.
             const string legacyGit = @"^git\+https://github\.com/CoplayDev/unity-mcp(@v\d+\.\d+\.\d+(-[\w.-]+)?)?#subdirectory=Server$";
-            if (!fromPyPi && !(allowLegacyGit && System.Text.RegularExpressions.Regex.IsMatch(source, legacyGit)))
+            if (!fromPyPi && !fromFork && !(allowLegacyGit && System.Text.RegularExpressions.Regex.IsMatch(source, legacyGit)))
                 return false;
 
             return MatchesStdioArgs(args, source);
