@@ -3,6 +3,7 @@ using System.Collections;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 using MCPForUnity.Editor.Constants;
@@ -18,7 +19,7 @@ namespace MCPForUnityTests.Editor.Blender
 {
     /// <summary>
     /// Drives the Blender Bridge panel built from the real UXML: the addon status line, the optional
-    /// checkout note, the import button, and the automatic socket probe against a fake addon. Every
+    /// checkout note, the import button, and the Test button's socket probe against a fake addon. Every
     /// Blender EditorPref is saved and restored, and the socket defaults to a closed local port so no
     /// test ever reaches a real Blender.
     /// </summary>
@@ -174,8 +175,39 @@ namespace MCPForUnityTests.Editor.Blender
             }
         }
 
+        /// <summary>The panel is not attached to a window, so raise the button's click directly.</summary>
+        private static void ClickTest(VisualElement block)
+        {
+            var clicked = (Action)typeof(Clickable).GetField("clicked", BindingFlags.Instance | BindingFlags.NonPublic)
+                .GetValue(block.Q<Button>("blender-test-button").clickable);
+            Assert.IsNotNull(clicked, "The Test button is not wired.");
+            clicked();
+        }
+
         [UnityTest]
-        public IEnumerator AutomaticProbe_ReachesAFakeAddon_WithoutDisablingActions()
+        public IEnumerator OpeningOrRefreshingThePanel_DoesNotContactBlender()
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            try
+            {
+                BlenderBridgePrefs.Port = ((IPEndPoint)listener.LocalEndpoint).Port;
+                VisualElement block = BuildPanel();
+                new McpBlenderBridgePanel(block).Refresh();
+
+                double deadline = EditorApplication.timeSinceStartup + 0.5;
+                while (EditorApplication.timeSinceStartup < deadline) yield return null;
+                Assert.IsFalse(listener.Pending(), "Asset generation is blocked, so only the Test button may connect.");
+                Assert.IsEmpty(block.Q<Label>("blender-status-label").text);
+            }
+            finally
+            {
+                listener.Stop();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TestButton_ReachesAFakeAddon_WithoutDisablingActions()
         {
             var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
@@ -186,9 +218,10 @@ namespace MCPForUnityTests.Editor.Blender
                 BlenderBridgePrefs.Port = port;
 
                 VisualElement block = BuildPanel();
+                ClickTest(block);
                 Label status = block.Q<Label>("blender-status-label");
                 StringAssert.StartsWith($"Checking Blender at 127.0.0.1:{port}", status.text);
-                Assert.IsTrue(block.Q<Button>("blender-import-button").enabledSelf, "An automatic probe must not disable the action buttons.");
+                Assert.IsTrue(block.Q<Button>("blender-import-button").enabledSelf, "A probe must not disable the action buttons.");
 
                 DateTime deadline = DateTime.UtcNow.AddSeconds(15);
                 while (!status.text.StartsWith("Blender reachable") && DateTime.UtcNow < deadline) yield return null;
@@ -202,9 +235,10 @@ namespace MCPForUnityTests.Editor.Blender
         }
 
         [UnityTest]
-        public IEnumerator AutomaticProbe_ClosedPort_ReportsUnreachable()
+        public IEnumerator TestButton_ClosedPort_ReportsUnreachable()
         {
             VisualElement block = BuildPanel();
+            ClickTest(block);
             Label status = block.Q<Label>("blender-status-label");
             VisualElement dot = block.Q<VisualElement>("blender-status-dot");
 

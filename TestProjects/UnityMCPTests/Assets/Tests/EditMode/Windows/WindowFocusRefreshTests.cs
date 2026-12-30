@@ -55,7 +55,7 @@ namespace MCPForUnityTests.Editor.Windows
         private string fixtureDir;
         private readonly Dictionary<string, string> savedStrings = new();
         private readonly HashSet<string> existingPrefs = new();
-        private bool savedAllowLan, hadAllowLan, savedLock, hadLock;
+        private bool savedAllowLan, hadAllowLan, savedLock, hadLock, savedConnectionRequest;
 
         [SetUp]
         public void Setup()
@@ -65,6 +65,9 @@ namespace MCPForUnityTests.Editor.Windows
                 MCPServiceLocator.Bridge, MCPServiceLocator.Client, MCPServiceLocator.Paths, MCPServiceLocator.Platform,
                 MCPServiceLocator.Server, MCPServiceLocator.TransportManager, MCPServiceLocator.Deployment
             };
+            // A requested connection keeps a lost session for recovery instead of ending it.
+            savedConnectionRequest = HttpConnectionRecoveryHandler.ConnectionRequested;
+            SessionState.EraseBool(HttpConnectionRecoveryHandler.ConnectionRequestedKey);
             hadAllowLan = EditorPrefs.HasKey(EditorPrefKeys.AllowLanHttpBind);
             savedAllowLan = EditorPrefs.GetBool(EditorPrefKeys.AllowLanHttpBind, false);
             hadLock = EditorPrefs.HasKey(EditorPrefKeys.LockCursorConfig);
@@ -97,6 +100,7 @@ namespace MCPForUnityTests.Editor.Windows
         {
             // A global reset would dispose the test runner that is executing this suite over MCP.
             foreach (var service in originalServices) MCPServiceLocator.Register(service);
+            SessionState.SetBool(HttpConnectionRecoveryHandler.ConnectionRequestedKey, savedConnectionRequest);
             foreach (var pair in savedStrings)
             {
                 if (existingPrefs.Contains(pair.Key)) EditorPrefs.SetString(pair.Key, pair.Value);
@@ -844,6 +848,27 @@ namespace MCPForUnityTests.Editor.Windows
             Assert.AreEqual(1, bridge.Stops);
             Assert.GreaterOrEqual(Volatile.Read(ref probes), 2 * confirm,
                 "The bridge stopped despite a successful confirmation.");
+        }
+
+        [UnityTest]
+        public IEnumerator OrphanCleanup_KeepsARequestedSessionForRecovery()
+        {
+            var bridge = new FixtureBridge { Running = true };
+            MCPServiceLocator.Register<IBridgeControlService>(bridge);
+            SessionState.SetBool(HttpConnectionRecoveryHandler.ConnectionRequestedKey, true);
+            var section = CreateLocalConnection(out _);
+            int probes = 0;
+            section.LocalServerProbe = _ => { Interlocked.Increment(ref probes); return false; };
+            int enough = McpConnectionSection.OrphanedSessionDownPollThreshold + 2;
+            double deadline = EditorApplication.timeSinceStartup + 10;
+            while (Volatile.Read(ref probes) < enough && EditorApplication.timeSinceStartup < deadline)
+            {
+                section.UpdateConnectionStatus();
+                yield return null;
+            }
+            for (int i = 0; i < 5; i++) { section.UpdateConnectionStatus(); yield return null; }
+            Assert.GreaterOrEqual(Volatile.Read(ref probes), enough);
+            Assert.AreEqual(0, bridge.Stops);
         }
 
         [UnityTest]
