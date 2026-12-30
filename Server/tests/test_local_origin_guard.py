@@ -135,8 +135,11 @@ async def test_plugin_keeps_native_connections_without_origin(monkeypatch):
     websocket.send_json.assert_awaited_once()
 
 
-@pytest.mark.parametrize("transport,remote", [("http", False), ("http", True), ("stdio", False)])
-def test_auto_protection_is_enabled_only_for_local_http(monkeypatch, transport, remote):
+@pytest.mark.parametrize("transport,remote,managed", [
+    ("http", False, False), ("http", False, True), ("http", True, False), ("http", True, True),
+    ("stdio", False, False),
+])
+def test_auto_protection_is_enabled_only_for_local_http(monkeypatch, transport, remote, managed):
     from main import main
 
     args = [
@@ -145,7 +148,10 @@ def test_auto_protection_is_enabled_only_for_local_http(monkeypatch, transport, 
     ]
     if remote:
         args.extend(["--http-remote-hosted", "--api-key-validation-url", "https://example.com/validate"])
+    if managed:
+        args.extend(["--unity-instance-token", "launch-token"])
     monkeypatch.setattr(sys, "argv", args)
+    monkeypatch.setattr("main._unity_instance_token", "")
     for key in ("UNITY_MCP_TRANSPORT", "UNITY_MCP_HTTP_HOST", "UNITY_MCP_HTTP_PORT",
                 "UNITY_MCP_HTTP_REMOTE_HOSTED", "UNITY_MCP_API_KEY_VALIDATION_URL"):
         monkeypatch.setenv(key, "")
@@ -160,4 +166,6 @@ def test_auto_protection_is_enabled_only_for_local_http(monkeypatch, transport, 
         expected.update(host="127.0.0.1", port=8080)
         if not remote:
             expected["host_origin_protection"] = "auto"
+            if managed:
+                expected["uvicorn_config"] = {"timeout_graceful_shutdown": 1}
     server.run.assert_called_once_with(**expected)
